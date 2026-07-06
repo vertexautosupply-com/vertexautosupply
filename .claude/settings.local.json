@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell($files = Get-ChildItem \"C:\\\\Users\\\\teeth\\\\Downloads\\\\Telegram Desktop\\\\VERTEXAUTO WEBSITE\" -File; $hashes = $files | Get-FileHash -Algorithm MD5; $unique = $hashes | Group-Object Hash | ForEach-Object { $_.Group[0] }; Write-Output \"Total: $\\($files.Count\\), Unique: $\\($unique.Count\\)\"; $unique | ForEach-Object { Split-Path $_.Path -Leaf })",
+      "PowerShell(node --version; npm --version; try { \\(Get-Command ffmpeg -ErrorAction Stop\\).Source } catch { \"no ffmpeg\" }; try { \\(Get-Command ffprobe -ErrorAction Stop\\).Source } catch { \"no ffprobe\" })"
+    ]
+  }
+}
