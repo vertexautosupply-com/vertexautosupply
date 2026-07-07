@@ -1,7 +1,10 @@
 import { useEffect } from 'react'
-import Navbar from './components/Navbar'
-import Hero from './components/Hero'
-import { Footer, LineupBand, Packaging, ProductGrid, TrustStrip, Warranty } from './components/Sections'
+import { Navbar } from '@/components/navbar'
+import { Hero } from '@/components/hero'
+import { ValueProps } from '@/components/value-props'
+import { BrandMarquee } from '@/components/brand-marquee'
+import { Reviews } from '@/components/reviews'
+import { Footer } from '@/components/footer'
 
 export default function App() {
   useEffect(() => {
@@ -14,7 +17,7 @@ export default function App() {
           }
         }
       },
-      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
     )
     document.querySelectorAll('.reveal').forEach((el) => observer.observe(el))
     return () => observer.disconnect()
@@ -25,11 +28,9 @@ export default function App() {
       <Navbar />
       <main>
         <Hero />
-        <TrustStrip />
-        <ProductGrid />
-        <LineupBand />
-        <Warranty />
-        <Packaging />
+        <ValueProps />
+        <BrandMarquee />
+        <Reviews />
       </main>
       <Footer />
     </div>

@@ -2,3 +2,5 @@
 dist/
 .shots/
 *.local
+
+.cache/

@@ -1,7 +1,9 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // Dev-only: lets the page POST canvas captures to disk for visual verification.
 function shotSink(): Plugin {
@@ -33,5 +35,15 @@ function shotSink(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), shotSink()],
+  plugins: [react(), tailwindcss(), shotSink()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    proxy: {
+      '/api': 'http://localhost:8787',
+    },
+  },
 })

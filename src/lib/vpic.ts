@@ -79,9 +79,19 @@ export async function fetchMakes(): Promise<string[]> {
 }
 
 export async function fetchModels(make: string, year: string): Promise<string[]> {
-  const rows = await vpicGet<{ Model_Name: string }>(
-    `GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${encodeURIComponent(year)}`,
+  // restrict to road-vehicle types so e.g. Honda motorcycles don't show up
+  const types = ['passenger car', 'truck', 'multipurpose passenger vehicle (mpv)']
+  const results = await Promise.allSettled(
+    types.map((t) =>
+      vpicGet<{ Model_Name: string }>(
+        `GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${encodeURIComponent(year)}/vehicletype/${encodeURIComponent(t)}`,
+      ),
+    ),
   )
+  const rows = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  if (rows.length === 0 && results.every((r) => r.status === 'rejected')) {
+    throw new Error('vPIC models unavailable')
+  }
   const unique = [...new Set(rows.map((r) => r.Model_Name.trim()).filter(Boolean))]
   return unique.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
 }
