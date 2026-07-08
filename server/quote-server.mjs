@@ -18,15 +18,25 @@
  */
 
 import { createServer } from 'node:http'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, createReadStream } from 'node:fs'
+import { dirname, join, normalize, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { timingSafeEqual } from 'node:crypto'
+import { appendLead, listLeads, normalizeLead } from './lib/leads-store.mjs'
 
-const PORT = process.env.QUOTE_PORT ? Number(process.env.QUOTE_PORT) : 8787
+// Most Node hosts (Render, Railway, Hostinger Node) inject PORT.
+const PORT = Number(process.env.PORT ?? process.env.QUOTE_PORT ?? 8787)
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 4500
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CACHE_FILE = join(__dirname, '..', '.cache', 'quote-cache.json')
+
+// Admin credentials for the leads dashboard. OVERRIDE THESE IN PRODUCTION via env.
+const ADMIN_USER = process.env.ADMIN_USER ?? 'vertex'
+const ADMIN_PASS = process.env.ADMIN_PASS ?? 'change-me-before-launch'
+if (ADMIN_PASS === 'change-me-before-launch') {
+  console.warn('[leads] ⚠ ADMIN_PASS is the default — set ADMIN_USER/ADMIN_PASS env vars before deploying.')
+}
 
 /* ----------------------------- estimator (mirror of src/lib/pricing.ts) ----------------------------- */
 
@@ -187,48 +197,262 @@ async function livePricing(part, year, make, model) {
   }
 }
 
-/* ------------------------------------------ server ------------------------------------------ */
+/* ------------------------------------------ helpers ------------------------------------------ */
 
 const VALID_PARTS = new Set(['Engine', 'Transmission', 'Alternator', 'Starter'])
 
-const server = createServer(async (req, res) => {
-  res.setHeader('access-control-allow-origin', '*')
-  res.setHeader('content-type', 'application/json')
+function readJsonBody(req, limitBytes = 16_384) {
+  return new Promise((resolve, reject) => {
+    let body = ''
+    let over = false
+    req.on('data', (c) => {
+      body += c
+      if (body.length > limitBytes) {
+        over = true
+        req.destroy()
+      }
+    })
+    req.on('end', () => {
+      if (over) return reject(new Error('payload too large'))
+      try {
+        resolve(body ? JSON.parse(body) : {})
+      } catch {
+        reject(new Error('invalid json'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
 
-  const url = new URL(req.url ?? '/', 'http://localhost')
-  if (url.pathname !== '/api/quote') {
-    res.statusCode = 404
-    return res.end(JSON.stringify({ error: 'not found' }))
-  }
+function safeEqual(a, b) {
+  const ba = Buffer.from(a)
+  const bb = Buffer.from(b)
+  if (ba.length !== bb.length) return false
+  return timingSafeEqual(ba, bb)
+}
 
-  const part = url.searchParams.get('part') ?? ''
-  const year = Number(url.searchParams.get('year'))
-  const make = url.searchParams.get('make') ?? ''
-  const model = url.searchParams.get('model') ?? ''
-
-  if (!VALID_PARTS.has(part) || !year || year < 1980 || year > 2030 || !make) {
-    res.statusCode = 400
-    return res.end(JSON.stringify({ error: 'invalid params' }))
-  }
-
-  const key = [part, year, make, model].join('|').toLowerCase()
-  const cached = cacheGet(key)
-  if (cached) {
-    return res.end(JSON.stringify({ ...cached, cached: true }))
-  }
-
-  let quote = null
+function isAuthed(req) {
+  const header = req.headers['authorization'] ?? ''
+  if (!header.startsWith('Basic ')) return false
+  let decoded = ''
   try {
-    quote = await livePricing(part, year, make, model)
+    decoded = Buffer.from(header.slice(6), 'base64').toString('utf8')
   } catch {
-    quote = null
+    return false
   }
-  if (!quote) quote = estimateRange(part, year, make)
+  const i = decoded.indexOf(':')
+  if (i < 0) return false
+  const user = decoded.slice(0, i)
+  const pass = decoded.slice(i + 1)
+  return safeEqual(user, ADMIN_USER) && safeEqual(pass, ADMIN_PASS)
+}
 
-  cacheSet(key, quote)
-  res.end(JSON.stringify({ ...quote, cached: false }))
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+function renderAdmin(leads) {
+  const rows = leads
+    .map(
+      (l) => `<tr>
+        <td>${esc(l.receivedAt)}</td>
+        <td><strong>${esc(l.name)}</strong></td>
+        <td><a href="tel:${esc(l.phone)}">${esc(l.phone)}</a></td>
+        <td>${esc(l.email) || '—'}</td>
+        <td>${esc([l.year, l.make, l.model].filter(Boolean).join(' ')) || '—'}</td>
+        <td>${esc(l.part)}</td>
+        <td>${esc(l.vin) || '—'}</td>
+        <td>${l.quoteLow ? '$' + l.quoteLow + '–$' + l.quoteHigh : '—'}</td>
+      </tr>`,
+    )
+    .join('')
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Vertex Leads — ${leads.length}</title>
+<style>
+  body{margin:0;background:#050810;color:#e6ecf5;font:14px/1.5 system-ui,sans-serif}
+  header{padding:18px 24px;border-bottom:1px solid rgba(96,165,250,.18);display:flex;justify-content:space-between;align-items:center}
+  h1{margin:0;font-size:18px;letter-spacing:.02em}.count{color:#60a5fa;font-weight:600}
+  .wrap{overflow-x:auto;padding:16px 24px}
+  table{border-collapse:collapse;width:100%;min-width:820px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.07);white-space:nowrap}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:rgba(255,255,255,.45)}
+  tr:hover td{background:rgba(37,99,235,.08)}a{color:#60a5fa}
+  .empty{padding:60px;text-align:center;color:rgba(255,255,255,.4)}
+</style></head><body>
+<header><h1>Vertex Auto Supply — Leads <span class="count">(${leads.length})</span></h1>
+<span style="color:rgba(255,255,255,.4)">newest first</span></header>
+${
+  leads.length
+    ? `<div class="wrap"><table><thead><tr>
+        <th>Received</th><th>Name</th><th>Phone</th><th>Email</th><th>Vehicle</th><th>Part</th><th>VIN</th><th>Quote shown</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">No leads captured yet.</div>`
+}
+</body></html>`
+}
+
+function requireAuth(res) {
+  res.statusCode = 401
+  res.setHeader('www-authenticate', 'Basic realm="Vertex Leads", charset="UTF-8"')
+  res.setHeader('content-type', 'text/plain')
+  res.end('Authentication required')
+}
+
+/* -------------------------- static site serving (production) -------------------------- */
+// When ../dist exists (after `npm run build`), this one process serves the built
+// site AND the API from the same origin — so the frontend's relative /api calls
+// work with no CORS or extra host. On a static-only host, skip this and deploy dist/.
+const DIST_DIR = join(__dirname, '..', 'dist')
+const SERVE_STATIC = existsSync(DIST_DIR)
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.mp4': 'video/mp4',
+  '.webmanifest': 'application/manifest+json',
+}
+
+function serveStatic(req, res, pathname) {
+  // resolve within DIST_DIR, block traversal
+  const rel = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '')
+  let filePath = join(DIST_DIR, rel)
+  if (!filePath.startsWith(DIST_DIR)) {
+    res.statusCode = 403
+    return res.end('forbidden')
+  }
+  let stat = existsSync(filePath) ? statSync(filePath) : null
+  if (stat && stat.isDirectory()) {
+    filePath = join(filePath, 'index.html')
+    stat = existsSync(filePath) ? statSync(filePath) : null
+  }
+  // SPA fallback: unknown non-asset routes serve index.html
+  if (!stat) {
+    if (extname(rel)) {
+      res.statusCode = 404
+      return res.end('not found')
+    }
+    filePath = join(DIST_DIR, 'index.html')
+    if (!existsSync(filePath)) {
+      res.statusCode = 404
+      return res.end('not found')
+    }
+  }
+  const ext = extname(filePath).toLowerCase()
+  res.setHeader('content-type', MIME[ext] ?? 'application/octet-stream')
+  // Vite emits content-hashed asset filenames → safe to cache aggressively.
+  if (filePath.includes(`${join('dist', 'assets')}`) || rel.startsWith('assets/')) {
+    res.setHeader('cache-control', 'public, max-age=31536000, immutable')
+  } else {
+    res.setHeader('cache-control', 'no-cache')
+  }
+  createReadStream(filePath).pipe(res)
+}
+
+/* ------------------------------------------ server ------------------------------------------ */
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+  const method = req.method ?? 'GET'
+
+  /* ---- authenticated admin dashboard (HTML) ---- */
+  if (url.pathname === '/admin' || url.pathname === '/api/admin/leads.json') {
+    if (!isAuthed(req)) return requireAuth(res)
+    const leads = await listLeads()
+    if (url.pathname === '/api/admin/leads.json') {
+      res.setHeader('content-type', 'application/json')
+      res.setHeader('cache-control', 'no-store')
+      return res.end(JSON.stringify({ count: leads.length, leads }))
+    }
+    res.setHeader('content-type', 'text/html; charset=utf-8')
+    res.setHeader('cache-control', 'no-store')
+    return res.end(renderAdmin(leads))
+  }
+
+  /* ---- lead capture ---- */
+  if (url.pathname === '/api/lead') {
+    res.setHeader('access-control-allow-origin', '*')
+    res.setHeader('access-control-allow-headers', 'content-type')
+    res.setHeader('access-control-allow-methods', 'POST, OPTIONS')
+    res.setHeader('content-type', 'application/json')
+    if (method === 'OPTIONS') {
+      res.statusCode = 204
+      return res.end()
+    }
+    if (method !== 'POST') {
+      res.statusCode = 405
+      return res.end(JSON.stringify({ error: 'method not allowed' }))
+    }
+    try {
+      const raw = await readJsonBody(req)
+      const lead = normalizeLead(raw, {
+        ip: (req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').toString().split(',')[0].trim(),
+        userAgent: req.headers['user-agent'] ?? '',
+      })
+      await appendLead(lead)
+      // Respond with ok only — never echo stored lead data back to the client.
+      res.end(JSON.stringify({ ok: true }))
+    } catch (err) {
+      res.statusCode = 400
+      res.end(JSON.stringify({ ok: false, error: err.message }))
+    }
+    return
+  }
+
+  /* ---- public quote endpoint ---- */
+  if (url.pathname === '/api/quote') {
+    res.setHeader('access-control-allow-origin', '*')
+    res.setHeader('content-type', 'application/json')
+
+    const part = url.searchParams.get('part') ?? ''
+    const year = Number(url.searchParams.get('year'))
+    const make = url.searchParams.get('make') ?? ''
+    const model = url.searchParams.get('model') ?? ''
+
+    if (!VALID_PARTS.has(part) || !year || year < 1980 || year > 2030 || !make) {
+      res.statusCode = 400
+      return res.end(JSON.stringify({ error: 'invalid params' }))
+    }
+
+    const key = [part, year, make, model].join('|').toLowerCase()
+    const cached = cacheGet(key)
+    if (cached) {
+      return res.end(JSON.stringify({ ...cached, cached: true }))
+    }
+
+    let quote = null
+    try {
+      quote = await livePricing(part, year, make, model)
+    } catch {
+      quote = null
+    }
+    if (!quote) quote = estimateRange(part, year, make)
+
+    cacheSet(key, quote)
+    return res.end(JSON.stringify({ ...quote, cached: false }))
+  }
+
+  /* ---- static site (production, if built) ---- */
+  if (SERVE_STATIC && (method === 'GET' || method === 'HEAD')) {
+    return serveStatic(req, res, url.pathname)
+  }
+
+  res.statusCode = 404
+  res.setHeader('content-type', 'application/json')
+  res.end(JSON.stringify({ error: 'not found' }))
 })
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`[quote-engine] listening on http://localhost:${PORT}/api/quote`)
+  console.log(`[leads] POST /api/lead · admin dashboard at /admin (Basic Auth user: ${ADMIN_USER})`)
+  console.log(SERVE_STATIC ? `[static] serving built site from ./dist` : `[static] no ./dist — API only (run "npm run build" to serve the site here)`)
 })

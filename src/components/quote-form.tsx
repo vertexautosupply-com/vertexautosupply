@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Combobox } from '@/components/ui/combobox'
 import { decodeVin, fetchMakes, fetchModels, yearOptions } from '@/lib/vpic'
-import { requestQuote } from '@/lib/quote-client'
+import { postLead, requestQuote } from '@/lib/quote-client'
 import { formatUsd, type PartType, type PriceRange } from '@/lib/pricing'
 import { PHONE_DISPLAY, PHONE_TEL } from '@/components/navbar'
 
@@ -121,7 +121,12 @@ export function QuoteForm() {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('That email doesn’t look right.')
 
     setPricing(true)
-    const lead = {
+    // Price first so the range travels with the lead for the sales rep's context.
+    const range = await requestQuote({ part, year: Number(year), make, model })
+
+    // Persist the lead server-side (fire-and-forget; never blocks the reveal, never
+    // stored client-side). The backend is the system of record; view via /admin.
+    void postLead({
       part,
       year,
       make,
@@ -130,18 +135,10 @@ export function QuoteForm() {
       name: name.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      at: new Date().toISOString(),
-    }
-    // Lead hand-off point: POST `lead` to your CRM / call-routing system here.
-    try {
-      const existing = JSON.parse(localStorage.getItem('vertex.leads') ?? '[]') as unknown[]
-      existing.push(lead)
-      localStorage.setItem('vertex.leads', JSON.stringify(existing))
-    } catch {
-      /* storage full/blocked — lead capture endpoint is the real path */
-    }
+      quoteLow: range.low,
+      quoteHigh: range.high,
+    })
 
-    const range = await requestQuote({ part, year: Number(year), make, model })
     setQuote(range)
     setPricing(false)
     setStage('result')
@@ -154,13 +151,13 @@ export function QuoteForm() {
       aria-label="Get an instant quote"
     >
       {stage === 'vehicle' && (
-        <form onSubmit={toContact} className="flex flex-col gap-5">
+        <form onSubmit={toContact} className="flex flex-col gap-4 sm:gap-5">
           <div>
-            <h2 className="font-display text-[26px] font-extrabold uppercase leading-none tracking-wide sm:text-3xl">
-              See your price in 60 seconds
+            <h2 className="font-display text-[24px] font-extrabold uppercase leading-none tracking-wide sm:text-3xl">
+              See your price instantly
             </h2>
-            <p className="mt-2 text-sm font-light text-white/60">
-              Real market pricing, about 30% below retail. No obligation.
+            <p className="mt-1.5 text-[13px] font-light text-white/60 sm:mt-2 sm:text-sm">
+              Real used-market pricing, about 30% below what others charge. No obligation.
             </p>
           </div>
 
@@ -296,7 +293,7 @@ export function QuoteForm() {
       )}
 
       {stage === 'contact' && (
-        <form onSubmit={submitLead} className="flex flex-col gap-5">
+        <form onSubmit={submitLead} className="flex flex-col gap-4 sm:gap-5">
           <button
             type="button"
             onClick={() => setStage('vehicle')}
@@ -313,7 +310,7 @@ export function QuoteForm() {
               Where do we send your price?
             </h2>
             <p className="mt-2 text-sm font-light text-white/60">
-              Your estimated range shows instantly. A specialist confirms exact fitment by phone.
+              Your price shows instantly — and a specialist calls you back within 60 seconds to lock it in.
             </p>
           </div>
 
@@ -391,20 +388,36 @@ export function QuoteForm() {
             </h2>
           </div>
 
-          <div className="rounded-xl border border-[rgba(96,165,250,0.3)] bg-[rgba(37,99,235,0.1)] px-4 py-6">
-            <p className="font-display text-[44px] font-extrabold leading-none tracking-wide sm:text-5xl">
-              {formatUsd(quote.low)} – {formatUsd(quote.high)}
-            </p>
-            <p className="mt-3 text-[13px] font-light text-white/60">
-              About 30% below typical retail of {formatUsd(quote.retailLow)}–{formatUsd(quote.retailHigh)}
+          {/* pricing story: market baseline → −30% → your price → what you keep */}
+          <div className="overflow-hidden rounded-xl border border-[rgba(96,165,250,0.3)]">
+            <div className="flex items-center justify-between gap-3 bg-[rgba(5,8,16,0.55)] px-5 py-3.5">
+              <span className="text-left text-xs leading-snug text-white/55">
+                Typical used-market price
+                <span className="block text-[10.5px] text-white/35">same part from other sellers</span>
+              </span>
+              <span className="whitespace-nowrap text-[15px] font-medium text-white/50 line-through decoration-white/30">
+                {formatUsd(quote.retailLow)} – {formatUsd(quote.retailHigh)}
+              </span>
+            </div>
+            <div className="border-y border-[rgba(96,165,250,0.25)] bg-[rgba(37,99,235,0.12)] px-4 py-6">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.22em] text-accent">
+                Your Vertex price — about 30% below market
+              </p>
+              <p className="mt-3 font-display text-[42px] font-extrabold leading-none tracking-wide sm:text-5xl">
+                {formatUsd(quote.low)} – {formatUsd(quote.high)}
+              </p>
+            </div>
+            <p className="bg-[rgba(5,8,16,0.55)] px-5 py-3 text-[13px] font-medium text-emerald-300">
+              That&apos;s {formatUsd(quote.retailLow - quote.low)}–{formatUsd(quote.retailHigh - quote.high)} staying
+              in your pocket — with the 1-year warranty included.
             </p>
           </div>
 
           <p className="text-sm font-light leading-relaxed text-white/70">
-            {name.split(' ')[0] || 'Thanks'}, you&apos;re on the board. A parts specialist is being assigned your{' '}
-            {part.toLowerCase()} now and will call{' '}
-            <span className="font-medium text-white">{phone}</span> to confirm exact fitment and lock your final
-            price inside this range.
+            {name.split(' ')[0] || 'Thanks'}, you&apos;re on the board. A parts specialist is picking up your{' '}
+            {part.toLowerCase()} now and calls{' '}
+            <span className="font-medium text-white">{phone}</span> back within 60 seconds to confirm exact fitment
+            and lock your final price inside this range.
           </p>
 
           <Button asChild variant="outline" size="lg" className="h-13 w-full gap-2 text-base font-semibold">
@@ -414,8 +427,9 @@ export function QuoteForm() {
           </Button>
 
           <p className="text-[11px] leading-relaxed text-white/35">
-            Estimate from current market pricing signals for tested A-Grade OEM units. Final quote depends on exact
-            engine/trim configuration and is confirmed by phone before any payment.
+            Range benchmarked against current market listings for comparable used OEM units, with Vertex pricing
+            positioned about 30% below. Final quote depends on exact engine/trim configuration and is confirmed by
+            phone before any payment.
           </p>
         </div>
       )}

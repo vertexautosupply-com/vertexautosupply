@@ -141,7 +141,7 @@ export function Footer() {
         <div className="grid gap-10 py-10 md:grid-cols-[auto_1fr_auto] md:gap-14">
           <div>
             <div className="flex items-center gap-3">
-              <img src="/assets/logo-mark.jpg" alt="" width={44} height={44} className="size-11 rounded-lg object-cover" />
+              <img src="/assets/logo-mark.webp" alt="" width={44} height={44} className="size-11 rounded-lg object-cover" />
               <div className="leading-none">
                 <p className="font-display text-[22px] font-extrabold tracking-[0.22em]">VERTEX</p>
                 <p className="mt-1 text-[9px] font-semibold tracking-[0.4em] text-accent">AUTO SUPPLY</p>
@@ -177,7 +177,12 @@ export function Footer() {
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border pt-6 text-[11px] leading-relaxed text-white/35 sm:flex-row sm:items-start sm:justify-between">
-          <p>© {new Date().getFullYear()} Vertex Auto Supply · vertexautosupply.com</p>
+          <div className="flex flex-col gap-1.5">
+            <p>© {new Date().getFullYear()} Vertex Auto Supply · vertexautosupply.com</p>
+            <a href="#/privacy" className="w-fit text-white/45 underline-offset-2 transition-colors hover:text-accent hover:underline">
+              Privacy Policy
+            </a>
+          </div>
           <p className="max-w-lg sm:text-right">
             Independent supplier of tested, certified used OEM parts. Manufacturer names and logos identify part
             fitment only; no affiliation, sponsorship, or endorsement is claimed or implied.

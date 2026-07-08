@@ -27,10 +27,10 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:h-[76px] sm:px-6 lg:px-8">
         <a href="#top" aria-label="Vertex Auto Supply — home" className="flex items-center gap-3">
           <img
-            src="/assets/logo-mark.jpg"
+            src="/assets/logo-mark.webp"
             alt=""
-            width={38}
-            height={38}
+            width={40}
+            height={40}
             className="size-9 rounded-lg object-cover sm:size-10"
           />
           <span className="flex flex-col leading-none">

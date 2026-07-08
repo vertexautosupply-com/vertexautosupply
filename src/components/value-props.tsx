@@ -4,32 +4,32 @@ const MOMENTS = [
     unit: 'hrs',
     title: 'On your doorstep, nationwide',
     copy: 'Your part leaves our Lindenhurst warehouse the day your order is confirmed. Anywhere in the lower 48, it lands in 24–48 hours — insured, tracked, and professionally crated.',
-    img: '/assets/box-stopwatch.jpg',
-    alt: 'Stopwatch beside a sealed Vertex shipping box',
+    img: '/assets/box-stopwatch.webp',
+    alt: 'Stopwatch beside a sealed Vertex Auto Supply shipping box, illustrating 24–48 hour delivery',
   },
   {
     stat: '1',
     unit: 'year',
     title: 'Zero-excuses warranty',
     copy: 'Every engine and transmission ships with a full 12-month warranty. If it fails, we replace it or refund it — no interrogation, no fine-print gymnastics.',
-    img: '/assets/warranty-hangtag.jpg',
-    alt: 'Vertex 1-year warranty tag attached to a certified part',
+    img: '/assets/warranty-hangtag.webp',
+    alt: 'Vertex Auto Supply 1-year warranty hang tag attached to a certified OEM part',
   },
   {
     stat: '45',
     unit: 'days',
     title: 'Return it. Zero questions.',
     copy: 'Plans change, diagnoses change. You have 45 days to send any part back — unused or pulled back out — for a full refund.',
-    img: '/assets/box-open-part.jpg',
-    alt: 'Certified part foam-set inside a branded Vertex case with inspection certificate',
+    img: '/assets/box-open-part.webp',
+    alt: 'Certified used OEM part foam-set inside a branded Vertex case with inspection certificate',
   },
   {
     stat: 'A',
     unit: 'grade',
     title: 'OEM sourcing, top tier only',
     copy: 'We buy genuine OEM units from verified donors, then compression-test, leak-check, and certify each one. Only the top tier earns the A-Grade tag — the rest never make our shelves.',
-    img: '/assets/engine-v8-clean.jpg',
-    alt: 'A-Grade certified OEM V8 engine on black background',
+    img: '/assets/engine-v8-clean.webp',
+    alt: 'A-Grade certified used OEM V8 engine on a black background',
   },
 ]
 
@@ -43,8 +43,12 @@ export function ValueProps() {
             Why buyers trust Vertex
           </p>
           <h2 className="mt-4 font-display text-4xl font-extrabold uppercase leading-none tracking-wide sm:text-5xl">
-            Four promises. <span className="text-accent">In writing.</span>
+            Four <span className="text-accent">promises.</span>
           </h2>
+          <p className="mt-4 text-[15px] font-light leading-relaxed text-white/60">
+            Delivery this fast, a warranty this long, and returns this easy simply don&apos;t exist together
+            anywhere else in the used-parts market. At Vertex, all four come standard — on every single order.
+          </p>
         </div>
 
         <div className="mt-10 grid gap-5 sm:mt-14 sm:grid-cols-2">

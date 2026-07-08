@@ -4,3 +4,10 @@ dist/
 *.local
 
 .cache/
+server/.cache/
+server/.data/
+*.env
+.env
+
+# build artifacts
+vertex-static-dist.zip

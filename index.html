@@ -6,8 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Used OEM engines and transmissions, A-Grade certified and tested — about 30% below market. Delivered nationwide in 24–48 hours with a 1-year warranty and 45-day returns. Get your price range in under 60 seconds."
+      content="Used OEM engines and transmissions, A-Grade certified and tested — about 30% below market. Delivered nationwide in 24–48 hours with a 1-year warranty and 45-day returns. Get your instant price estimate and a callback in 60 seconds."
     />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://vertexautosupply.com/" />
     <meta name="theme-color" content="#050810" />
     <meta property="og:title" content="Vertex Auto Supply — Used OEM Engines & Transmissions, A-Grade Certified" />
     <meta
@@ -16,9 +18,132 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://vertexautosupply.com/" />
-    <meta property="og:image" content="/assets/hero-truck-fallback.jpg" />
-    <link rel="preload" as="image" href="/assets/hero-truck-fallback.jpg" fetchpriority="high" />
+    <meta property="og:image" content="https://vertexautosupply.com/assets/hero-truck-fallback.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Vertex Auto Supply — Used OEM Engines & Transmissions, A-Grade Certified" />
+    <meta
+      name="twitter:description"
+      content="Tested, certified used OEM engines and transmissions — 30% below market, delivered in 24–48 hours, 1-year warranty, 45-day returns."
+    />
+    <meta name="twitter:image" content="https://vertexautosupply.com/assets/hero-truck-fallback.jpg" />
+    <link rel="preload" as="image" href="/assets/hero-truck-fallback.webp" fetchpriority="high" />
     <title>Used OEM Engines &amp; Transmissions — A-Grade Certified | Vertex Auto Supply</title>
+
+    <!-- Structured data: AutoPartsStore (LocalBusiness) with both locations + the parts catalog it offers. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "AutoPartsStore",
+        "@id": "https://vertexautosupply.com/#business",
+        "name": "Vertex Auto Supply",
+        "description": "Premium supplier of A-Grade certified, tested used OEM engines and transmissions, sold about 30% below market and delivered nationwide in 24–48 hours.",
+        "url": "https://vertexautosupply.com/",
+        "logo": "https://vertexautosupply.com/assets/logo-mark.jpg",
+        "image": "https://vertexautosupply.com/assets/hero-truck-fallback.jpg",
+        "telephone": "+1-332-250-6823",
+        "email": "sales@vertexautosupply.com",
+        "priceRange": "$$",
+        "currenciesAccepted": "USD",
+        "areaServed": {
+          "@type": "Country",
+          "name": "United States"
+        },
+        "openingHoursSpecification": [
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+            "opens": "08:00",
+            "closes": "20:00"
+          },
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": ["Saturday"],
+            "opens": "09:00",
+            "closes": "17:00"
+          }
+        ],
+        "location": [
+          {
+            "@type": "Place",
+            "name": "Vertex Auto Supply — Warehouse",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "200 Bangor Street",
+              "addressLocality": "Lindenhurst",
+              "addressRegion": "NY",
+              "postalCode": "11757",
+              "addressCountry": "US"
+            }
+          },
+          {
+            "@type": "Place",
+            "name": "Vertex Auto Supply — Office",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "78 John Miller Way, Suite 326",
+              "addressLocality": "Kearny",
+              "addressRegion": "NJ",
+              "postalCode": "07032",
+              "addressCountry": "US"
+            }
+          }
+        ],
+        "makesOffer": [
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Product",
+              "name": "Used OEM Engine",
+              "category": "Auto Parts > Engines",
+              "description": "A-Grade certified, compression- and leak-tested used OEM engines with a 1-year warranty."
+            },
+            "warranty": {
+              "@type": "WarrantyPromise",
+              "durationOfWarranty": { "@type": "QuantitativeValue", "value": 1, "unitCode": "ANN" }
+            },
+            "availability": "https://schema.org/InStock",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Product",
+              "name": "Used OEM Transmission",
+              "category": "Auto Parts > Transmissions",
+              "description": "A-Grade certified, shift-tested used OEM automatic and manual transmissions with a 1-year warranty."
+            },
+            "warranty": {
+              "@type": "WarrantyPromise",
+              "durationOfWarranty": { "@type": "QuantitativeValue", "value": 1, "unitCode": "ANN" }
+            },
+            "availability": "https://schema.org/InStock",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Product",
+              "name": "Used OEM Alternator",
+              "category": "Auto Parts > Alternators",
+              "description": "Tested, certified used OEM alternators with a 1-year warranty."
+            },
+            "availability": "https://schema.org/InStock",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "itemOffered": {
+              "@type": "Product",
+              "name": "Used OEM Starter",
+              "category": "Auto Parts > Starters",
+              "description": "Tested, certified used OEM starter motors with a 1-year warranty."
+            },
+            "availability": "https://schema.org/InStock",
+            "priceCurrency": "USD"
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
