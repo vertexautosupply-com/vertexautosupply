@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 dist/
 .shots/
 *.local
@@ -9,5 +9,5 @@ server/.data/
 *.env
 .env
 
-# build artifacts
-vertex-static-dist.zip
+# build artifacts — Git deployment is used now, not zip uploads
+*.zip
