@@ -31,6 +31,14 @@ const FETCH_TIMEOUT_MS = 4500
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CACHE_FILE = join(__dirname, '..', '.cache', 'quote-cache.json')
 
+// Vehicle year/make/model list cache. NHTSA's free vPIC API (see below) is
+// frequently slow (observed 5–15s for a single make/year lookup) — this cache
+// is shared across every visitor, so only the very first person to ever ask
+// for a given make/year pays that cost. Model lists for a past year never
+// change, hence the long TTL.
+const MODELS_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000
+const MODELS_CACHE_FILE = join(__dirname, '..', '.cache', 'models-cache.json')
+
 // Admin credentials for the leads dashboard. OVERRIDE THESE IN PRODUCTION via env.
 const ADMIN_USER = process.env.ADMIN_USER ?? 'vertex'
 const ADMIN_PASS = process.env.ADMIN_PASS ?? 'change-me-before-launch'
@@ -100,6 +108,29 @@ function cacheSet(key, value) {
   }
 }
 
+let modelsCache = {}
+try {
+  modelsCache = JSON.parse(readFileSync(MODELS_CACHE_FILE, 'utf8'))
+} catch {
+  modelsCache = {}
+}
+
+function modelsCacheGet(key) {
+  const hit = modelsCache[key]
+  if (hit && Date.now() - hit.at < MODELS_CACHE_TTL_MS) return hit.value
+  return null
+}
+
+function modelsCacheSet(key, value) {
+  modelsCache[key] = { at: Date.now(), value }
+  try {
+    mkdirSync(dirname(MODELS_CACHE_FILE), { recursive: true })
+    writeFileSync(MODELS_CACHE_FILE, JSON.stringify(modelsCache))
+  } catch {
+    /* cache persistence is best-effort */
+  }
+}
+
 /* ------------------------------------- live fetchers ------------------------------------- */
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
@@ -161,6 +192,73 @@ async function fromRockAuto(part, year, make, model) {
   const url = `https://www.rockauto.com/en/catalog/${slug(make)},${year},${slug(model)}`
   const html = await fetchText(url)
   return extractPrices(html, part)
+}
+
+/* ------------------------------- vehicle model lookups (vPIC) ------------------------------- */
+// NHTSA's free vPIC API — no key required, but frequently slow (measured 5–15s
+// per call). We restrict to road-vehicle types so e.g. Honda motorcycles don't
+// show up in a Honda car search. Every result is cached (see MODELS_CACHE_*
+// above), so this network cost is paid once per make/year, ever, not per visitor.
+const VPIC = 'https://vpic.nhtsa.dot.gov/api/vehicles'
+const VEHICLE_TYPES = ['passenger car', 'truck', 'multipurpose passenger vehicle (mpv)']
+
+async function fetchJson(url) {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS)
+  try {
+    const res = await fetch(url, { signal: ctl.signal })
+    if (!res.ok) throw new Error(`status ${res.status}`)
+    return await res.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchModelsFromVpic(make, year) {
+  const results = await Promise.allSettled(
+    VEHICLE_TYPES.map((t) =>
+      fetchJson(
+        `${VPIC}/GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${encodeURIComponent(year)}/vehicletype/${encodeURIComponent(t)}?format=json`,
+      ),
+    ),
+  )
+  const rows = results.flatMap((r) => (r.status === 'fulfilled' ? r.value.Results ?? [] : []))
+  const unique = [...new Set(rows.map((r) => (r.Model_Name ?? '').trim()).filter(Boolean))]
+  return unique.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+}
+
+// Kicks off in the background at server start so the most common lookups are
+// already warm before real traffic arrives — never blocks startup or requests.
+const POPULAR_MAKES_TO_PREWARM = [
+  'Toyota', 'Honda', 'Ford', 'Chevrolet', 'Nissan', 'Jeep', 'Ram', 'GMC',
+  'Hyundai', 'Kia', 'Subaru', 'BMW',
+]
+async function prewarmModelsCache() {
+  const currentYear = new Date().getFullYear()
+  const years = Array.from({ length: 12 }, (_, i) => currentYear - i)
+  const jobs = POPULAR_MAKES_TO_PREWARM.flatMap((make) => years.map((year) => ({ make, year })))
+
+  const CONCURRENCY = 3
+  let i = 0
+  let warmed = 0
+  async function worker() {
+    while (i < jobs.length) {
+      const { make, year } = jobs[i++]
+      const key = `${make}|${year}`.toLowerCase()
+      if (modelsCacheGet(key)) continue
+      try {
+        const models = await fetchModelsFromVpic(make, year)
+        if (models.length > 0) {
+          modelsCacheSet(key, models)
+          warmed++
+        }
+      } catch {
+        /* skip — a cold lookup will just fetch live later */
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+  console.log(`[models] pre-warm complete — cached ${warmed} make/year combinations`)
 }
 
 function percentile(sorted, p) {
@@ -441,6 +539,35 @@ const server = createServer(async (req, res) => {
     return res.end(JSON.stringify({ ...quote, cached: false }))
   }
 
+  /* ---- vehicle model lookups (cached NHTSA vPIC proxy) ---- */
+  if (url.pathname === '/api/vehicle-models') {
+    res.setHeader('access-control-allow-origin', '*')
+    res.setHeader('content-type', 'application/json')
+
+    const make = (url.searchParams.get('make') ?? '').trim()
+    const year = (url.searchParams.get('year') ?? '').trim()
+    if (!make || !/^\d{4}$/.test(year)) {
+      res.statusCode = 400
+      return res.end(JSON.stringify({ error: 'invalid params' }))
+    }
+
+    const key = `${make}|${year}`.toLowerCase()
+    const cached = modelsCacheGet(key)
+    if (cached) {
+      return res.end(JSON.stringify({ models: cached, cached: true }))
+    }
+
+    try {
+      const models = await fetchModelsFromVpic(make, year)
+      if (models.length > 0) modelsCacheSet(key, models)
+      return res.end(JSON.stringify({ models, cached: false }))
+    } catch {
+      // vPIC itself failed/timed out — return an empty list rather than hang;
+      // the client falls back to letting the customer type their model.
+      return res.end(JSON.stringify({ models: [], cached: false }))
+    }
+  }
+
   /* ---- static site (production, if built) ---- */
   if (SERVE_STATIC && (method === 'GET' || method === 'HEAD')) {
     return serveStatic(req, res, url.pathname)
@@ -455,4 +582,5 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`[quote-engine] listening on http://localhost:${PORT}/api/quote`)
   console.log(`[leads] POST /api/lead · admin dashboard at /admin (Basic Auth user: ${ADMIN_USER})`)
   console.log(SERVE_STATIC ? `[static] serving built site from ./dist` : `[static] no ./dist — API only (run "npm run build" to serve the site here)`)
+  void prewarmModelsCache()
 })

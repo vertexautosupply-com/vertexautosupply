@@ -27,6 +27,8 @@ export function QuoteForm() {
   const [makesError, setMakesError] = useState(false)
   const [models, setModels] = useState<string[]>([])
   const [modelsLoading, setModelsLoading] = useState(false)
+  const [modelsFailed, setModelsFailed] = useState(false)
+  const [manualModel, setManualModel] = useState(false)
 
   const [vin, setVin] = useState('')
   const [vinStatus, setVinStatus] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
@@ -62,16 +64,27 @@ export function QuoteForm() {
     }
     let cancelled = false
     setModelsLoading(true)
+    setModelsFailed(false)
+    setManualModel(false)
     fetchModels(make, year)
       .then((list) => {
         if (cancelled) return
         setModels(list)
         setModelsLoading(false)
+        // An empty result is either a genuinely rare combo or a slow/failed
+        // lookup — either way, offer manual entry immediately rather than
+        // leaving the customer stuck on an empty, disabled dropdown.
+        if (list.length === 0) {
+          setModelsFailed(true)
+          setManualModel(true)
+        }
       })
       .catch(() => {
         if (cancelled) return
         setModels([])
         setModelsLoading(false)
+        setModelsFailed(true)
+        setManualModel(true)
       })
     return () => {
       cancelled = true
@@ -221,19 +234,45 @@ export function QuoteForm() {
               />
             </div>
             <div className="col-span-2">
-              <Label htmlFor="qf-model" className="mb-2">
-                Model
-              </Label>
-              <Combobox
-                id="qf-model"
-                options={models}
-                value={model}
-                onChange={setModel}
-                placeholder={!year || !make ? 'Pick year & make first' : 'Model'}
-                searchPlaceholder="Type a model…"
-                loading={modelsLoading}
-                disabled={!year || !make || models.length === 0}
-              />
+              <div className="mb-2 flex items-center justify-between">
+                <Label htmlFor="qf-model" className="mb-0">
+                  Model
+                </Label>
+                {year && make && !modelsLoading && (manualModel ? models.length > 0 : true) && (
+                  <button
+                    type="button"
+                    onClick={() => setManualModel((v) => !v)}
+                    className="cursor-pointer text-[11.5px] font-medium text-accent hover:text-white"
+                  >
+                    {manualModel ? 'Choose from a list instead' : "Can't find it? Type it in"}
+                  </button>
+                )}
+              </div>
+              {manualModel ? (
+                <Input
+                  id="qf-model"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="e.g. Accord, F-150, Camry…"
+                  autoComplete="off"
+                />
+              ) : (
+                <Combobox
+                  id="qf-model"
+                  options={models}
+                  value={model}
+                  onChange={setModel}
+                  placeholder={!year || !make ? 'Pick year & make first' : 'Model'}
+                  searchPlaceholder="Type a model…"
+                  loading={modelsLoading}
+                  disabled={!year || !make || models.length === 0}
+                />
+              )}
+              {modelsFailed && (
+                <p className="mt-1.5 text-[12px] text-amber-300">
+                  Couldn&apos;t load the model list for this vehicle — just type it in above.
+                </p>
+              )}
             </div>
           </div>
 

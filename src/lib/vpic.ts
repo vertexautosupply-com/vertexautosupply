@@ -78,22 +78,28 @@ export async function fetchMakes(): Promise<string[]> {
   return merged
 }
 
+const MODELS_TIMEOUT_MS = 5000
+
+/**
+ * Model lists go through our own backend (/api/vehicle-models), not the NHTSA
+ * vPIC API directly. vPIC is free but frequently slow (measured 5-15s for a
+ * single lookup) — the backend caches every make/year combo it has ever seen,
+ * shared across all visitors, so this is instant after the first lookup ever
+ * made for that combo. A hard client-side timeout means a cold/slow lookup
+ * can never hang the form — the caller falls back to manual model entry.
+ */
 export async function fetchModels(make: string, year: string): Promise<string[]> {
-  // restrict to road-vehicle types so e.g. Honda motorcycles don't show up
-  const types = ['passenger car', 'truck', 'multipurpose passenger vehicle (mpv)']
-  const results = await Promise.allSettled(
-    types.map((t) =>
-      vpicGet<{ Model_Name: string }>(
-        `GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${encodeURIComponent(year)}/vehicletype/${encodeURIComponent(t)}`,
-      ),
-    ),
-  )
-  const rows = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
-  if (rows.length === 0 && results.every((r) => r.status === 'rejected')) {
-    throw new Error('vPIC models unavailable')
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), MODELS_TIMEOUT_MS)
+  try {
+    const params = new URLSearchParams({ make, year })
+    const res = await fetch(`/api/vehicle-models?${params}`, { signal: ctl.signal })
+    if (!res.ok) throw new Error(`vehicle-models ${res.status}`)
+    const data = (await res.json()) as { models: string[] }
+    return Array.isArray(data.models) ? data.models : []
+  } finally {
+    clearTimeout(timer)
   }
-  const unique = [...new Set(rows.map((r) => r.Model_Name.trim()).filter(Boolean))]
-  return unique.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
 }
 
 export interface DecodedVin {
