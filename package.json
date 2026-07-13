@@ -13,7 +13,8 @@
     "quote-server": "node server/quote-server.mjs",
     "start": "node server/quote-server.mjs",
     "serve": "npm run build && node server/quote-server.mjs",
-    "webp": "node scripts/to-webp.mjs"
+    "webp": "node scripts/to-webp.mjs",
+    "build-models": "node scripts/build-models-static.mjs"
   },
   "dependencies": {
     "@fontsource/big-shoulders-display": "^5.2.5",

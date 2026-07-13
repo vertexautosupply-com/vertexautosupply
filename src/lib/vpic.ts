@@ -32,8 +32,8 @@ interface VpicResponse<T> {
   Results: T[]
 }
 
-async function vpicGet<T>(path: string): Promise<T[]> {
-  const res = await fetch(`${VPIC}/${path}${path.includes('?') ? '&' : '?'}format=json`)
+async function vpicGet<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+  const res = await fetch(`${VPIC}/${path}${path.includes('?') ? '&' : '?'}format=json`, { signal })
   if (!res.ok) throw new Error(`vPIC request failed: ${res.status}`)
   const data = (await res.json()) as VpicResponse<T>
   return data.Results ?? []
@@ -79,16 +79,9 @@ export async function fetchMakes(): Promise<string[]> {
 }
 
 const MODELS_TIMEOUT_MS = 5000
+const MODELS_DIRECT_TIMEOUT_MS = 15000
 
-/**
- * Model lists go through our own backend (/api/vehicle-models), not the NHTSA
- * vPIC API directly. vPIC is free but frequently slow (measured 5-15s for a
- * single lookup) — the backend caches every make/year combo it has ever seen,
- * shared across all visitors, so this is instant after the first lookup ever
- * made for that combo. A hard client-side timeout means a cold/slow lookup
- * can never hang the form — the caller falls back to manual model entry.
- */
-export async function fetchModels(make: string, year: string): Promise<string[]> {
+async function fetchModelsFromBackend(make: string, year: string): Promise<string[]> {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), MODELS_TIMEOUT_MS)
   try {
@@ -97,6 +90,50 @@ export async function fetchModels(make: string, year: string): Promise<string[]>
     if (!res.ok) throw new Error(`vehicle-models ${res.status}`)
     const data = (await res.json()) as { models: string[] }
     return Array.isArray(data.models) ? data.models : []
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchModelsDirectFromVpic(make: string, year: string, signal: AbortSignal): Promise<string[]> {
+  const types = ['car', 'truck', 'multipurpose passenger vehicle (mpv)']
+  const results = await Promise.allSettled(
+    types.map((t) =>
+      vpicGet<{ Model_Name: string }>(
+        `GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${encodeURIComponent(year)}/vehicletype/${encodeURIComponent(t)}`,
+        signal,
+      ),
+    ),
+  )
+  const rows = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  const unique = [...new Set(rows.map((r) => (r.Model_Name ?? '').trim()).filter(Boolean))]
+  return unique.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+}
+
+/**
+ * Model lists come from our own backend first (/api/vehicle-models), which
+ * answers almost every lookup instantly out of a dataset baked in at build
+ * time (see scripts/build-models-static.mjs) — no live government API call
+ * on the request path at all for anything already baked. If a combo is
+ * missing from that dataset AND the backend's own live vPIC fallback also
+ * fails or times out, we fall back one more time to calling vPIC directly
+ * from the browser (slow, 5-15s, but still works) before giving up and
+ * letting the customer type the model manually.
+ */
+export async function fetchModels(make: string, year: string): Promise<string[]> {
+  try {
+    const models = await fetchModelsFromBackend(make, year)
+    if (models.length > 0) return models
+  } catch {
+    /* fall through to direct vPIC call */
+  }
+
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), MODELS_DIRECT_TIMEOUT_MS)
+  try {
+    return await fetchModelsDirectFromVpic(make, year, ctl.signal)
+  } catch {
+    return []
   } finally {
     clearTimeout(timer)
   }

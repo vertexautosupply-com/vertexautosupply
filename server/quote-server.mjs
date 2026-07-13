@@ -28,6 +28,10 @@ import { appendLead, listLeads, normalizeLead } from './lib/leads-store.mjs'
 const PORT = Number(process.env.PORT ?? process.env.QUOTE_PORT ?? 8787)
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const FETCH_TIMEOUT_MS = 4500
+// vPIC itself is slow (5-15s observed) — this only ever runs for a make/year
+// combo missing from the baked-in dataset, so a generous timeout is fine; it
+// never blocks a normal request since the baked data answers first.
+const VPIC_TIMEOUT_MS = 20000
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CACHE_FILE = join(__dirname, '..', '.cache', 'quote-cache.json')
 
@@ -38,6 +42,21 @@ const CACHE_FILE = join(__dirname, '..', '.cache', 'quote-cache.json')
 // change, hence the long TTL.
 const MODELS_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000
 const MODELS_CACHE_FILE = join(__dirname, '..', '.cache', 'models-cache.json')
+
+// Baked-in dataset: every popular make × model year, pre-fetched from vPIC and
+// shipped with the app (see scripts/build-models-static.mjs). This is the
+// primary answer source — it's already in memory, so lookups are instant with
+// zero network calls. Only a make/year combo NOT in this file falls through to
+// a live vPIC call.
+const MODELS_STATIC_FILE = join(__dirname, 'data', 'models-static.json')
+let modelsStatic = {}
+try {
+  modelsStatic = JSON.parse(readFileSync(MODELS_STATIC_FILE, 'utf8'))
+  console.log(`[models] loaded ${Object.keys(modelsStatic).length} baked-in make/year entries`)
+} catch {
+  console.warn('[models] no baked-in dataset found at server/data/models-static.json — run "npm run build-models" to generate it')
+  modelsStatic = {}
+}
 
 // Admin credentials for the leads dashboard. OVERRIDE THESE IN PRODUCTION via env.
 const ADMIN_USER = process.env.ADMIN_USER ?? 'vertex'
@@ -204,7 +223,7 @@ const VEHICLE_TYPES = ['passenger car', 'truck', 'multipurpose passenger vehicle
 
 async function fetchJson(url) {
   const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS)
+  const timer = setTimeout(() => ctl.abort(), VPIC_TIMEOUT_MS)
   try {
     const res = await fetch(url, { signal: ctl.signal })
     if (!res.ok) throw new Error(`status ${res.status}`)
@@ -245,7 +264,7 @@ async function prewarmModelsCache() {
     while (i < jobs.length) {
       const { make, year } = jobs[i++]
       const key = `${make}|${year}`.toLowerCase()
-      if (modelsCacheGet(key)) continue
+      if (modelsStatic[key] || modelsCacheGet(key)) continue
       try {
         const models = await fetchModelsFromVpic(make, year)
         if (models.length > 0) {
@@ -552,6 +571,13 @@ const server = createServer(async (req, res) => {
     }
 
     const key = `${make}|${year}`.toLowerCase()
+
+    // Baked-in dataset first — already in memory, zero network calls, instant.
+    const baked = modelsStatic[key]
+    if (baked) {
+      return res.end(JSON.stringify({ models: baked, cached: true }))
+    }
+
     const cached = modelsCacheGet(key)
     if (cached) {
       return res.end(JSON.stringify({ models: cached, cached: true }))
