@@ -4,6 +4,7 @@ import { Hero } from '@/components/hero'
 import { ValueProps } from '@/components/value-props'
 import { BrandMarquee } from '@/components/brand-marquee'
 import { Reviews } from '@/components/reviews'
+import { Faq } from '@/components/faq'
 import { Footer } from '@/components/footer'
 
 // Code-split: the privacy page is rarely visited, so keep it out of the
@@ -62,6 +63,7 @@ export default function App() {
           <ValueProps />
           <BrandMarquee />
           <Reviews />
+          <Faq />
         </main>
       )}
       <Footer />

@@ -23,6 +23,7 @@ import { dirname, join, normalize, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { timingSafeEqual } from 'node:crypto'
 import { appendLead, listLeads, normalizeLead } from './lib/leads-store.mjs'
+import { notifyNewLead } from './lib/notify.mjs'
 
 // Most Node hosts (Render, Railway, Hostinger Node) inject PORT.
 const PORT = Number(process.env.PORT ?? process.env.QUOTE_PORT ?? 8787)
@@ -516,6 +517,10 @@ const server = createServer(async (req, res) => {
         userAgent: req.headers['user-agent'] ?? '',
       })
       await appendLead(lead)
+      // Fire every configured alert channel (Telegram / email / WhatsApp) in
+      // parallel off this same write. Fire-and-forget: notify.mjs never throws,
+      // so a slow or broken channel can't delay or fail the submission.
+      void notifyNewLead(lead)
       // Respond with ok only — never echo stored lead data back to the client.
       res.end(JSON.stringify({ ok: true }))
     } catch (err) {

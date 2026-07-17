@@ -49,6 +49,9 @@ export function Navbar() {
           <a href="#reviews" className="text-sm text-white/65 transition-colors hover:text-white">
             Reviews
           </a>
+          <a href="#faq" className="text-sm text-white/65 transition-colors hover:text-white">
+            FAQ
+          </a>
         </nav>
 
         <Button asChild variant="outline" size="sm" className="h-10 gap-2 font-semibold">

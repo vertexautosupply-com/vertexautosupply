@@ -96,6 +96,58 @@ Leads are stored as newline-delimited JSON at `server/.data/leads.jsonl` on the 
 
 ---
 
+## Instant lead alerts (Telegram · Email · WhatsApp)
+
+The moment a lead is written to the store, `server/lib/notify.mjs` fires **every configured channel in parallel** — no batching, no cron. Channels are independent: leave one blank and it's skipped; a broken one is logged and never blocks the others or the form. **Leads are always saved to `/admin` regardless.**
+
+Set these in your host's **Environment variables** panel (Hostinger: your Node app → Environment variables), or in `.env` locally. **Never commit real values.**
+
+### 1. Telegram — fastest, free, no approval (do this first)
+1. In Telegram, message **@BotFather** → `/newbot` → follow the prompts → copy the **bot token**.
+2. Message **@userinfobot** → it replies with your numeric **chat id**.
+3. **Send your new bot a message once** — Telegram won't let a bot message you until you've opened the conversation.
+
+| Variable | Value |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | the token from BotFather |
+| `TELEGRAM_CHAT_ID` | your numeric chat id |
+
+### 2. Email — transactional
+Resend is preferred (HTTP API, good deliverability). Its **free tier — 100/day, 3,000/month — is ample for lead alerts; no paid plan needed.**
+
+| Variable | Value |
+| --- | --- |
+| `LEAD_NOTIFY_TO` | `vertexautosupply@gmail.com` |
+| `RESEND_API_KEY` | API key from [resend.com](https://resend.com) |
+| `RESEND_FROM` | *(optional)* defaults to Resend's shared sender, which works with zero DNS setup. To send from your own domain, verify it in Resend first, then set e.g. `Vertex Leads <leads@vertexautosupply.com>`. |
+
+**Fallback:** if `RESEND_API_KEY` is blank but `SMTP_USER` + `SMTP_PASS` are set, the same email goes out over **authenticated Gmail SMTP** instead (needs a [Google App Password](https://myaccount.google.com/apppasswords) and 2-Step Verification). Only one transport is ever used — never both.
+
+### 3. WhatsApp — requires Meta business approval ⚠️
+Not active out of the box, and it takes real setup:
+1. Create a **Meta Business account** and complete **business verification**.
+2. Add **WhatsApp** to a Meta app → get a **permanent access token** and the **phone number ID**.
+3. **Submit a message template for approval.** Business-initiated messages outside the 24-hour service window *require an approved template* — plain text sends are rejected by Meta until you have one.
+
+| Variable | Value |
+| --- | --- |
+| `WHATSAPP_TOKEN` | Meta permanent access token |
+| `WHATSAPP_PHONE_ID` | Cloud API phone number ID |
+| `WHATSAPP_TO` | destination in E.164, e.g. `13322506823` |
+
+Leave these blank until approval completes; the channel simply stays skipped.
+
+### Verifying
+After redeploy, submit a test lead through the form and watch the app logs. Each channel reports its real send time:
+```
+[notify] telegram: sent in 310ms
+[notify] email(resend): sent in 540ms
+[notify] skipped: whatsapp (WHATSAPP_TOKEN/... not set)
+```
+A failure looks like `[notify] telegram: FAILED after 950ms — HTTP 401: ...` and is safe to ignore from the customer's side — their submission still succeeded.
+
+---
+
 ## Pushing to GitHub (first time)
 
 ```bash
