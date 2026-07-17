@@ -40,6 +40,12 @@ export interface LeadNotice {
   quoteHigh?: number
 }
 
+declare global {
+  interface Window {
+    dataLayer?: Record<string, unknown>[]
+  }
+}
+
 const money = (n?: number) =>
   typeof n === 'number' && Number.isFinite(n) ? `$${n.toLocaleString('en-US')}` : '—'
 
@@ -129,6 +135,12 @@ async function sendEmail(lead: LeadNotice): Promise<boolean> {
  * immediately, never throws, and never blocks the customer's flow.
  */
 export function notifyLead(lead: LeadNotice): void {
+  // GTM signal — pushed synchronously FIRST so it fires on every successful
+  // submit, independent of whether the Telegram/EmailJS sends below succeed or
+  // fail. GTM's "form_submit_success" trigger listens for this dataLayer event.
+  window.dataLayer = window.dataLayer || []
+  window.dataLayer.push({ event: 'form_submit_success' })
+
   void Promise.allSettled([sendTelegram(lead), sendEmail(lead)]).then((results) => {
     const [tg, em] = results
     if (tg.status === 'fulfilled' && !tg.value) console.warn('[notify] telegram: send returned not-ok')
