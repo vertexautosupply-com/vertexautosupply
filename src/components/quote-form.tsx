@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Combobox } from '@/components/ui/combobox'
 import { decodeVin, fetchMakes, fetchModels, yearOptions } from '@/lib/vpic'
 import { postLead, requestQuote } from '@/lib/quote-client'
+import { notifyLead } from '@/lib/notify-browser'
 import { formatUsd, type PartType, type PriceRange } from '@/lib/pricing'
 import { PHONE_DISPLAY, PHONE_TEL } from '@/components/navbar'
 
@@ -137,9 +138,7 @@ export function QuoteForm() {
     // Price first so the range travels with the lead for the sales rep's context.
     const range = await requestQuote({ part, year: Number(year), make, model })
 
-    // Persist the lead server-side (fire-and-forget; never blocks the reveal, never
-    // stored client-side). The backend is the system of record; view via /admin.
-    void postLead({
+    const leadData = {
       part,
       year,
       make,
@@ -150,7 +149,16 @@ export function QuoteForm() {
       email: email.trim(),
       quoteLow: range.low,
       quoteHigh: range.high,
-    })
+    }
+
+    // Instant alerts straight from the browser — no backend required. Fires
+    // Telegram + email in parallel so the shop is notified the moment this form
+    // is submitted, even on a plain static deployment. Never blocks the reveal.
+    notifyLead(leadData)
+
+    // Also attempt a server-side store (harmless no-op if no Node backend is
+    // running; becomes the /admin system-of-record if one is ever enabled).
+    void postLead(leadData)
 
     setQuote(range)
     setPricing(false)
