@@ -33,6 +33,26 @@ export default function App() {
     if (isPrivacy) window.scrollTo(0, 0)
   }, [isPrivacy])
 
+  // Keep the tab title + meta description in sync with the client-side route.
+  // (The static index.html carries the home values for crawlers; this updates
+  // them when a visitor opens the hash-routed privacy page.)
+  useEffect(() => {
+    const desc = document.querySelector('meta[name="description"]')
+    if (isPrivacy) {
+      document.title = 'Privacy Policy | Vertex Auto Supply'
+      desc?.setAttribute(
+        'content',
+        'How Vertex Auto Supply collects, uses, and protects the information you share when you request a quote or contact us.',
+      )
+    } else {
+      document.title = 'Vertex Auto Supply | Certified Used OEM Engines & Transmissions'
+      desc?.setAttribute(
+        'content',
+        'A-Grade certified used OEM engines and transmissions — about 30% below market, shipped nationwide with a 1-year warranty. See your price instantly.',
+      )
+    }
+  }, [isPrivacy])
+
   useEffect(() => {
     if (isPrivacy) return
     const observer = new IntersectionObserver(

@@ -184,8 +184,10 @@ export function Footer() {
             </a>
           </div>
           <p className="max-w-lg sm:text-right">
-            Independent supplier of tested, certified used OEM parts. Manufacturer names and logos identify part
-            fitment only; no affiliation, sponsorship, or endorsement is claimed or implied.
+            Savings of about 30% reflect comparison with typical dealer and used-market prices for equivalent OEM
+            parts; actual savings vary by part, vehicle, and configuration. Independent supplier of tested, certified
+            used OEM parts. Manufacturer names and logos identify part fitment only; no affiliation, sponsorship, or
+            endorsement is claimed or implied.
           </p>
         </div>
       </div>
